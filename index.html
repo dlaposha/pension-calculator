@@ -844,6 +844,22 @@
                             </div>
                         </div>
                         
+                        <div class="form-group">
+                            <label for="calculation-year">Рік розрахунку (ПМП)</label>
+                            <select id="calculation-year" name="calculation-year">
+                                <option value="2026" selected>2026 рік (ПМП: 3 328 грн)</option>
+                                <option value="2025">2025 рік (ПМП: 3 028 грн)</option>
+                                <option value="2024">2024 рік (ПМП: 3 028 грн)</option>
+                                <option value="2023">2023 рік (ПМП: 2 684 грн)</option>
+                                <option value="2022">2022 рік (ПМП: 2 481 грн)</option>
+                                <option value="2021">2021 рік (ПМП: 2 270 грн)</option>
+                                <option value="2020">2020 рік (ПМП: 2 102 грн)</option>
+                            </select>
+                            <div class="note-content" style="font-size: 14px; margin-top: 8px;">
+                                Прожитковий мінімум для працездатних осіб на 1 січня обраного року
+                            </div>
+                        </div>
+                        
                         <div class="nav-buttons">
                             <button type="button" class="btn-nav" onclick="nextStep(2)">Далі →</button>
                         </div>
@@ -1114,7 +1130,7 @@
         
         // Константи з коду калькулятора грошового забезпечення
         const pmpData = {
-            2020: 2102, 2021: 2270, 2022: 2481,
+            2018: 1762, 2019: 1921, 2020: 2102, 2021: 2270, 2022: 2481,
             2023: 2684, 2024: 3028, 2025: 3028, 2026: 3328
         };
         
@@ -1205,9 +1221,9 @@
             return 0;
         }
         
-        function roundTo10(num) {
-            return Math.round(num / 10) * 10;
-        }
+        // Утиліти точного округлення
+        const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+        const roundTo10 = (num) => Math.round((num + Number.EPSILON) / 10) * 10;
         
         function formatNumber(num, decimals = 0) {
             return new Intl.NumberFormat('uk-UA', {
@@ -1217,7 +1233,7 @@
         }
         
         function getPremiumCoefficient(year, tariffCategory, experience) {
-            if (year >= 2020 && year <= 2022) {
+            if (year >= 2018 && year <= 2022) {
                 const isLess1Year = experience < 1;
                 const premiumSet = isLess1Year ? premiums2020_2022.less1year : premiums2020_2022.more1year;
                 return tariffCategory <= 29 ? premiumSet.range1_29 : premiumSet.range30_60;
@@ -1228,25 +1244,28 @@
         }
         
         function updatePremiumDisplay() {
-            const year = 2026; // Фіксований рік для пенсійного розрахунку
-            const tariff = parseInt(document.getElementById('tariff-category').value) || 12;
-            const exp = parseInt(document.getElementById('pages').value) || 25;
+            const yearSelect = document.getElementById('calculation-year');
+            const year = yearSelect ? (parseInt(yearSelect.value, 10) || 2026) : 2026;
+            const tariff = parseInt(document.getElementById('tariff-category').value, 10) || 12;
+            const exp = parseInt(document.getElementById('pages').value, 10) || 25;
             const coef = getPremiumCoefficient(year, tariff, exp);
+            const pmp = pmpData[year] || pmpData[2026];
             
-            document.getElementById('premiumValue').textContent = `Премія: ${(coef * 100).toFixed(0)}% від ПО`;
-            document.getElementById('premiumDescription').textContent = `Розрахунок на основі стажу ${exp} років та тарифного розряду ${tariff}`;
+            document.getElementById('premiumValue').textContent = `Премія: ${Math.round(round2(coef * 100))}% від ПО`;
+            document.getElementById('premiumDescription').textContent = `Розрахунок на основі стажу ${exp} років, тарифного розряду ${tariff} та ПМП ${year} року (${formatNumber(pmp)} грн)`;
             
             return coef;
         }
         
         // Ініціалізація при завантаженні
         document.addEventListener('DOMContentLoaded', function() {
-            // Оновлення числа вислуги
+            // Оновлення числа вислуги та премії
             const pagesSlider = document.getElementById('pages');
             const pagesNumber = document.querySelector('.pages-number');
             
             pagesSlider.addEventListener('input', function() {
                 pagesNumber.textContent = this.value;
+                updatePremiumDisplay();
             });
             
             // Обробник вибору типу пенсії
@@ -1296,6 +1315,12 @@
                 html += `<option value="${i}" ${i === 12 ? 'selected' : ''}>${i} розряд (коефіцієнт: ${tariffCoefficients[i]})</option>`;
             }
             tariffSelect.innerHTML = html;
+            tariffSelect.addEventListener('change', updatePremiumDisplay);
+            
+            const calculationYearSelect = document.getElementById('calculation-year');
+            if (calculationYearSelect) {
+                calculationYearSelect.addEventListener('change', updatePremiumDisplay);
+            }
             
             // Оновлення премії
             updatePremiumDisplay();
@@ -1411,17 +1436,18 @@
             const data = {
                 structure: document.getElementById('Your-structure').value,
                 rank: document.getElementById('Your-rank').value,
-                years: parseInt(document.getElementById('pages').value),
+                years: parseInt(document.getElementById('pages').value, 10),
+                calculationYear: parseInt(document.getElementById('calculation-year')?.value, 10) || 2026,
                 releaseYear: document.querySelector('input[name="Release-year"]:checked').value,
                 chernobyl: document.querySelector('input[name="Category-of-chernobyl"]:checked').value,
                 pensionType: selectedPensionType,
-                currentPension: parseFloat(document.getElementById('The-size-of-the-pension').value),
-                civilianYears: document.getElementById('civilyears') ? parseInt(document.getElementById('civilyears').value) || 0 : 0,
-                warYears: document.getElementById('waryears') ? parseInt(document.getElementById('waryears').value) || 0 : 0,
+                currentPension: parseFloat(document.getElementById('The-size-of-the-pension').value) || 0,
+                civilianYears: document.getElementById('civilyears') ? parseInt(document.getElementById('civilyears').value, 10) || 0 : 0,
+                warYears: document.getElementById('waryears') ? parseInt(document.getElementById('waryears').value, 10) || 0 : 0,
                 disabilityGroup: document.querySelector('input[name="disability-group"]:checked')?.value,
                 hasCertificate: document.querySelector('input[name="has-certificate"]:checked').value,
                 certificateAmount: document.getElementById('certificate-amount') ? parseFloat(document.getElementById('certificate-amount').value) || 0 : 0,
-                tariffCategory: parseInt(document.getElementById('tariff-category').value) || 12,
+                tariffCategory: parseInt(document.getElementById('tariff-category').value, 10) || 12,
                 additionalBenefits: parseFloat(document.getElementById('additional-benefits').value) || 0,
                 combat: document.querySelector('input[name="combat"]:checked')?.value
             };
@@ -1432,40 +1458,43 @@
             // Розрахунок відсотка пенсії
             let pensionPercentage = calculatePensionPercentage(data);
             
-            // Застосування коефіцієнтів
-            if (data.chernobyl === 'firstCategory') pensionPercentage *= 1.25;
-            else if (data.chernobyl === 'secondCategory') pensionPercentage *= 1.20;
-            else if (data.chernobyl === 'thirdCategory') pensionPercentage *= 1.15;
+            // Застосування коефіцієнтів (тільки за наявності права на пенсію)
+            if (pensionPercentage > 0) {
+                if (data.chernobyl === 'firstCategory') pensionPercentage = round2(pensionPercentage * 1.25);
+                else if (data.chernobyl === 'secondCategory') pensionPercentage = round2(pensionPercentage * 1.20);
+                else if (data.chernobyl === 'thirdCategory') pensionPercentage = round2(pensionPercentage * 1.15);
+                
+                if (data.combat === 'yes') pensionPercentage = round2(pensionPercentage * 1.2);
+            }
             
-            if (data.combat === 'yes') pensionPercentage *= 1.2;
+            // Вибір активної бази ГЗ (довідка або розрахункова база)
+            const hasCertificateBase = data.hasCertificate === 'yes' && data.certificateAmount > 0;
+            const effectiveBase = hasCertificateBase ? round2(data.certificateAmount) : calculatedBase;
+            
+            // Переконуємось, що розрахункова база не менша за поточну пенсію (без ділення на нуль)
+            const adjustedCalculatedBase = pensionPercentage > 0
+                ? round2(Math.max(effectiveBase, round2(data.currentPension / pensionPercentage)))
+                : effectiveBase;
             
             // Розрахунок орієнтовної пенсії
-            let estimatedPension = calculatedBase * pensionPercentage;
-            
-            // Додавання додаткових надбавок
-            estimatedPension += data.additionalBenefits;
-            
-            // Якщо є довідка про г/з, розраховуємо від неї
-            if (data.hasCertificate === 'yes' && data.certificateAmount > 0) {
-                estimatedPension = data.certificateAmount * pensionPercentage + data.additionalBenefits;
+            let rawEstimatedPension = 0;
+            if (pensionPercentage > 0) {
+                rawEstimatedPension = round2(round2(effectiveBase * pensionPercentage) + round2(data.additionalBenefits));
+                
+                // Забезпечення мінімальної пенсії для тих, хто звільнився після 2018
+                if (data.releaseYear === 'Від березня 2018 року') {
+                    const minPension = round2(effectiveBase * 0.4);
+                    rawEstimatedPension = Math.max(rawEstimatedPension, minPension);
+                }
             }
             
-            // Забезпечення мінімальної пенсії для тих, хто звільнився після 2018
-            if (data.releaseYear === 'Від березня 2018 року') {
-                const minPension = calculatedBase * 0.4;
-                estimatedPension = Math.max(estimatedPension, minPension);
-            }
-            
-            // Округлення
-            estimatedPension = Math.round(estimatedPension);
+            // Фінальне округлення до гривні
+            const estimatedPension = Math.round(rawEstimatedPension);
             
             // Додаємо варіацію для реалістичності (±15% через невідомі фактори)
             const variation = 0.15;
-            const minEstimate = Math.round(estimatedPension * (1 - variation));
-            const maxEstimate = Math.round(estimatedPension * (1 + variation));
-            
-            // Переконуємось, що розрахункова база не менша за поточну пенсію
-            let adjustedCalculatedBase = Math.max(calculatedBase, data.currentPension / pensionPercentage);
+            const minEstimate = Math.round(round2(estimatedPension * (1 - variation)));
+            const maxEstimate = Math.round(round2(estimatedPension * (1 + variation)));
             
             // Відображення результатів
             displayResults(data, adjustedCalculatedBase, pensionPercentage, minEstimate, maxEstimate);
@@ -1483,8 +1512,8 @@
         
         function calculateBaseAllowance(data) {
             // Розрахунок на основі калькулятора грошового забезпечення
-            const year = 2026;
-            const pmp = pmpData[year] || 3328;
+            const year = data.calculationYear || 2026;
+            const pmp = pmpData[year] || pmpData[2026];
             const tariffCat = data.tariffCategory || 12;
             const tariffCoef = tariffCoefficients[tariffCat] || 1.95;
             const rankCoef = getRankCoefficient(data.rank);
@@ -1494,14 +1523,14 @@
             const po = roundTo10(pmp * tariffCoef);
             const ovz = roundTo10(pmp * rankCoef);
             const expPerc = getExperiencePercentage(exp);
-            const nvr = (po + ovz) * expPerc;
+            const nvr = round2((po + ovz) * expPerc);
             const premiumCoef = getPremiumCoefficient(year, tariffCat, exp);
-            const premium = po * premiumCoef;
+            const premium = round2(po * premiumCoef);
             
             // Базове забезпечення (ПО + ОВЗ + НВР + премія)
-            const baseTotal = po + ovz + nvr + premium;
+            const baseTotal = round2(po + ovz + nvr + premium);
             
-            return Math.round(baseTotal * getStructureMultiplier(data.structure));
+            return round2(baseTotal * getStructureMultiplier(data.structure));
         }
         
         function getRankCoefficient(rank) {
@@ -1532,25 +1561,27 @@
             
             switch(data.pensionType) {
                 case 'За вислугою років':
-                case 'Звільнення у зв\'язку зі станом здоров\'я':
+                case 'Звільнення у зв\'язку зі станом здоров\'я': {
                     const yearsConfig = PENSION_PERCENTAGES[data.releaseYear];
                     if (data.years < 20) {
                         percentage = 0;
                     } else {
-                        percentage = yearsConfig.min + (data.years - 20) * yearsConfig.step;
+                        percentage = round2(yearsConfig.min + (data.years - 20) * yearsConfig.step);
                         percentage = Math.min(percentage, yearsConfig.max);
                     }
                     break;
+                }
                     
-                case 'За змішаним стажем':
+                case 'За змішаним стажем': {
                     const totalYears = data.civilianYears + data.warYears;
                     if (totalYears < 25) {
                         percentage = 0;
                     } else {
-                        percentage = 0.5 + (totalYears - 25) * 0.01;
+                        percentage = round2(0.5 + (totalYears - 25) * 0.01);
                         percentage = Math.min(percentage, 0.7);
                     }
                     break;
+                }
                     
                 case 'По інвалідності':
                     percentage = DISABILITY_COEFFICIENTS[data.disabilityGroup] || 0;
@@ -1560,7 +1591,17 @@
                     percentage = 0.5; // За замовчуванням 50%
             }
             
-            return percentage;
+            return round2(percentage);
+        }
+        
+        function getPercentageLabel(pensionType) {
+            const labels = {
+                'За вислугою років': 'Відсоток пенсії за вислугу',
+                'Звільнення у зв\'язку зі станом здоров\'я': 'Відсоток пенсії (за станом здоров\'я)',
+                'За змішаним стажем': 'Відсоток пенсії за змішаним стажем',
+                'По інвалідності': 'Відсоток пенсії по інвалідності'
+            };
+            return labels[pensionType] || 'Відсоток пенсії';
         }
         
         function displayResults(data, baseRate, percentage, minEstimate, maxEstimate) {
@@ -1576,17 +1617,22 @@
             const difference = avgEstimate - data.currentPension;
             const formattedDifference = formatNumber(Math.abs(difference));
             
+            const baseLabel = (data.hasCertificate === 'yes' && data.certificateAmount > 0)
+                ? 'База ГЗ (за довідкою / скоригована)'
+                : `Орієнтовна розрахункова база ГЗ (${data.calculationYear || 2026})`;
+            const percentageLabel = getPercentageLabel(data.pensionType);
+            
             let resultsHTML = `
                 <div class="result-card">
                     <div class="result-label">Ваша поточна пенсія</div>
                     <div class="result-value">${formattedCurrent} грн</div>
                 </div>
                 <div class="result-card">
-                    <div class="result-label">Орієнтовна розрахункова база ГЗ</div>
+                    <div class="result-label">${baseLabel}</div>
                     <div class="result-value">${formattedBase} грн</div>
                 </div>
                 <div class="result-card">
-                    <div class="result-label">Відсоток пенсії за вислугу</div>
+                    <div class="result-label">${percentageLabel}</div>
                     <div class="result-value">${(percentage * 100).toFixed(1)}%</div>
                 </div>
             `;
@@ -1614,21 +1660,37 @@
                 `;
             }
             
-            // Додаємо пояснення як окрему картку
-            resultsHTML += `
-                <div class="result-card" style="border-top-color: #0057b8;">
-                    <div class="result-label">Примітка</div>
-                    <div style="font-size: 14px; color: #666;">
-                        Це орієнтовний розрахунок. Для точної оцінки необхідно надати додаткові документи та отримати консультацію адвоката.
+            // Додаємо пояснення (зокрема для нульового базового відсотка)
+            if (percentage === 0) {
+                resultsHTML += `
+                    <div class="result-card" style="border-top-color: #e74c3c;">
+                        <div class="result-label" style="color: #c0392b;">Недостатній стаж (0%)</div>
+                        <div style="font-size: 14px; color: #666;">
+                            Базовий відсоток пенсії становить 0%, оскільки не досягнуто мінімального порогу стажу для обраного виду пенсії (від 20 років вислуги або від 25 років змішаного стажу).
+                        </div>
                     </div>
-                </div>
-            `;
+                `;
+            } else {
+                resultsHTML += `
+                    <div class="result-card" style="border-top-color: #0057b8;">
+                        <div class="result-label">Примітка</div>
+                        <div style="font-size: 14px; color: #666;">
+                            Це орієнтовний розрахунок. Для точної оцінки необхідно надати додаткові документи та отримати консультацію адвоката.
+                        </div>
+                    </div>
+                `;
+            }
             
             resultsGrid.innerHTML = resultsHTML;
             
             // Оновлюємо консультаційний блок
             const consultationBlock = document.getElementById('consultationRecommendation');
-            if (difference > 0) {
+            if (percentage === 0) {
+                consultationBlock.querySelector('.consultation-content').innerHTML = `
+                    За введеними параметрами базовий відсоток пенсії становить 0% (недостатній стаж для обраного виду пенсії). 
+                    Рекомендуємо перевірити правильність типу пенсії, пільгового стажу або звернутися за консультацією адвоката.
+                `;
+            } else if (difference > 0) {
                 consultationBlock.querySelector('.consultation-content').innerHTML = `
                     Наш розрахунок показує, що ви отримуєте менше, ніж маєте право (орієнтовна недоплата: ${formattedDifference} грн). 
                     Для точного розрахунку необхідно проаналізувати ваші документи та врахувати всі пільги та надбавки.
@@ -1643,6 +1705,11 @@
         
         function restartCalculator() {
             currentStep = 1;
+            const errorMessage = document.getElementById('errorMessage');
+            if (errorMessage) {
+                errorMessage.classList.remove('show');
+                errorMessage.textContent = '';
+            }
             updateStepDisplay();
             updateStepIndicator();
             
